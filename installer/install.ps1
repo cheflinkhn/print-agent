@@ -9,6 +9,9 @@
 # Running it again on a PC that already has the agent updates the program and
 # keeps the pairing.
 #
+# It also puts the agent's folder on the system's PATH, so the agent's
+# commands work by name from an administrator prompt.
+#
 # Written for Windows PowerShell 5.1, which every Windows 10 and 11 has. Keep
 # this file plain ASCII: 5.1 misreads anything else without a byte order mark.
 
@@ -73,6 +76,59 @@ function Stop-AgentService {
     }
 }
 
+# How a PATH entry is compared: as the folder it names, whatever its quotes,
+# variables or trailing backslash.
+function Resolve-PathEntry([string]$entry) {
+    return [Environment]::ExpandEnvironmentVariables($entry.Trim().Trim('"')).TrimEnd('\')
+}
+
+# Adds the agent's folder to the Path value of an open registry key, or with
+# -Remove takes it out, and returns whether the value changed. The value is
+# read and written as stored, so that entries such as %SystemRoot%\system32
+# stay as they are; [Environment]::SetEnvironmentVariable would write every
+# entry back expanded.
+function Edit-PathValue($key, [switch]$Remove) {
+    $current = [string]$key.GetValue("Path", "", [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    $wanted = Resolve-PathEntry $InstallDir
+    $entries = @($current -split ";")
+    $others = @($entries | Where-Object { (Resolve-PathEntry $_) -ne $wanted })
+    $present = $others.Count -lt $entries.Count
+
+    if ($Remove) {
+        if (-not $present) { return $false }
+        $new = $others -join ";"
+    } else {
+        if ($present) { return $false }
+        if (-not $current.Trim()) { $new = $InstallDir }
+        elseif ($current.EndsWith(";")) { $new = $current + $InstallDir }
+        else { $new = $current + ";" + $InstallDir }
+    }
+
+    $kind = [Microsoft.Win32.RegistryValueKind]::ExpandString
+    if ($key.GetValueNames() -contains "Path") { $kind = $key.GetValueKind("Path") }
+    $key.SetValue("Path", $new, $kind)
+    return $true
+}
+
+# Puts the agent's folder on the system's PATH, or with -Remove takes it off,
+# so that "cheflink-print-agent" works by name in a prompt opened afterwards.
+function Update-SystemPath([switch]$Remove) {
+    $key = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Control\Session Manager\Environment", $true)
+    if ($null -eq $key) { throw "the system's environment is not in the registry." }
+    try {
+        $changed = Edit-PathValue $key -Remove:$Remove
+    } finally {
+        $key.Close()
+    }
+    if ($changed) {
+        # Windows only tells running programs that the environment changed
+        # when asked to. Deleting a variable that does not exist changes
+        # nothing and sends that notice; without it, a new prompt would not
+        # see the new PATH until the person signs out.
+        [Environment]::SetEnvironmentVariable("CheflinkPrintAgentPathChanged", $null, "Machine")
+    }
+}
+
 # The service commands and Program Files need an administrator. Start again
 # in a window that has the rights; Windows asks the person to allow it.
 if (-not (Test-Administrator)) {
@@ -105,6 +161,11 @@ try {
         if (Test-Path $InstallDir) {
             Remove-Item -Path $InstallDir -Recurse -Force
             Write-Host "Deleted $InstallDir, with the pairing and the log."
+        }
+        try {
+            Update-SystemPath -Remove
+        } catch {
+            Write-Host "Warning: could not take $InstallDir off the system's PATH: $($_.Exception.Message)" -ForegroundColor Yellow
         }
         Write-Host ""
         Write-Host "Removed. Also revoke this PC on the venue's page in Cheflink." -ForegroundColor Green
@@ -145,6 +206,15 @@ try {
     Unblock-File -Path $InstalledExe -ErrorAction SilentlyContinue
     Write-Host "Copied the program to $InstallDir"
 
+    # A convenience only: the agent works the same without it.
+    $command = "`"$InstalledExe`""
+    try {
+        Update-SystemPath
+        $command = "cheflink-print-agent"
+    } catch {
+        Write-Host "Warning: could not add $InstallDir to the system's PATH: $($_.Exception.Message) The agent has to be run by its full path." -ForegroundColor Yellow
+    }
+
     # Pair, unless this PC is already paired and nobody asked to pair again.
     $paired = Test-Path $ConfigPath
     if ($paired -and -not $Code) {
@@ -178,8 +248,8 @@ try {
     Write-Host ""
     Write-Host "Still to do by hand:"
     Write-Host "  - Switch off sleep and hibernation: the PC has to stay on while the kitchen works."
-    Write-Host "  - Check this PC reaches the printer, from an administrator prompt:"
-    Write-Host "      `"$InstalledExe`" test-print -printer 192.168.1.50:9100"
+    Write-Host "  - Check this PC reaches the printer, from a new administrator prompt:"
+    Write-Host "      $command test-print -printer 192.168.1.50:9100"
     Write-Host "  - The log is $InstallDir\agent.log"
     Finish 0
 } catch {

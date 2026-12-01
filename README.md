@@ -36,13 +36,20 @@ about an unknown publisher, because the files are not signed.
 
 The installer copies the program to `C:\Program Files\CheflinkPrintAgent`,
 closes that folder to everyone but administrators and the service (it holds
-the agent's token), pairs the PC and starts the service.
+the agent's token), pairs the PC and starts the service. It also adds the
+folder to the system's `PATH`, so the [commands](#commands) work by name from
+an administrator prompt opened afterwards:
+
+```
+cheflink-print-agent version
+```
 
 | To | Do |
 | --- | --- |
+| See which version is installed | Run `cheflink-print-agent version` from an administrator prompt |
 | Update | Download the new zip and run its `install.cmd`. The pairing is kept; printing stops for a few seconds |
 | Pair again, or install without questions | Run `install.cmd -Code 123456 -Server https://THE-VENUES-CHEFLINK-ADDRESS` from a command prompt. `-Name` sets how the PC shows up on the venue's page |
-| Remove | Double-click `uninstall.cmd`. It deletes the service, the program, the pairing and the log |
+| Remove | Double-click `uninstall.cmd`. It deletes the service, the program, the pairing and the log, and takes the folder off the `PATH` |
 
 The PC has to be on whenever the kitchen is working, with sleep and
 hibernation switched off, and on the same network as the printer. A guest

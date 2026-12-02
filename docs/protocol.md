@@ -92,11 +92,21 @@ Answer, `200`, a job:
 | --- | --- |
 | `id` | Identifies the job in the result request and in the agent's ledger. 1 to 64 characters from `A-Z a-z 0-9 _ -`. A job that is offered again keeps its `id`; that is how the agent recognises it |
 | `label` | What the job is, for the agent's log. Optional |
-| `printer.host` | The printer's IP address. It must be an IP literal on a private network; the agent refuses anything else and reports the job as failed |
+| `printer.host` | The printer's IP address: for a job with a `printer.mac`, where the printer was last found, and absent until it has been found once; for a job without one, the address to print at. It must be an IP literal on a private network; the agent refuses anything else and reports the job as failed |
 | `printer.port` | The printer's raw TCP port, usually 9100 |
-| `printer.mac` | Optional. The printer's MAC address. With it, `printer.host` is only a hint: see [A printer whose address changes](#a-printer-whose-address-changes). Colons, dashes or no separators, in either case; the agent compares the twelve hex digits. A value that is not twelve hex digits (or is all zeros) is ignored and logged once, and the job prints by `printer.host` as if it had no `mac` |
+| `printer.mac` | The printer's MAC address, which is how a venue's owner sets a printer up. With it, `printer.host` is only a hint and may be missing: see [A printer whose address changes](#a-printer-whose-address-changes). Absent only for a printer that Cheflink support set up by address, which has a `printer.host` instead; a job has one or the other, or both. Colons, dashes or no separators, in either case; the agent compares the twelve hex digits. A value that is not twelve hex digits (or is all zeros) is ignored and logged once, and the job prints by `printer.host` as if it had no `mac` |
 | `data` | The exact bytes to write to the printer, base64 encoded, at most 1 MB decoded. The agent does not read or change them |
 | `poll_seconds` | Optional. How long the agent should wait before asking again when idle, clamped to 1 to 60. It can slow every agent down without an update |
+
+A printer that no agent has found yet, such as one the owner has just
+added, comes with its MAC and no address:
+
+```json
+"printer": {"port": 9100, "mac": "AA:BB:CC:DD:EE:FF"}
+```
+
+The agent looks the MAC up straight away, and its `printed` report is what
+gives Cheflink the address to send from then on.
 
 `data` is the whole chit in the printer's command language (ESC/POS),
 including the code page selection, the feed and the cut. The agent has no
@@ -157,7 +167,7 @@ changes, and the agent is on the printer's network, so a job that carries
 `printer.mac` is printed like this:
 
 1. The agent connects to the address where this MAC last printed, if it
-   remembers one, and then to `printer.host`.
+   remembers one, and then to `printer.host`, if the job has one.
 2. If the system can tell which MAC is behind the address it connected to,
    and it is another device's, the agent closes the connection without
    writing anything. If the system cannot tell, the agent writes: losing a
@@ -167,9 +177,9 @@ changes, and the agent is on the printer's network, so a job that carries
    it finds. The lookup asks at most 254 addresses on each of at most 3
    networks, takes at most 3 seconds, and runs at most once every 30
    seconds for one MAC; in between, the last answer is used.
-4. The `printed` report says which address worked. Jobs that carry that
-   address as their `printer.host` from then on print at the first try,
-   also after the agent has restarted and forgotten it.
+4. The `printed` report says which address worked. Cheflink saves it, so
+   the jobs from then on carry it as their `printer.host` and print at the
+   first try, also after the agent has restarted and forgotten it.
 
 The agent only ever connects to a private address, whether the job gave it
 or the lookup found it.

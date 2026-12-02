@@ -92,15 +92,17 @@ default is the folder the program is in.
 
 ## A printer whose address changes
 
-A router can hand the printer a new address at any time. When the printer's
-MAC is entered in Cheflink, the agent handles that by itself: if the printer
-is not at its last known address, the agent asks the network which address
-has that MAC now, prints there, and tells Cheflink the new address. The
-kitchen loses a few seconds once. The agent also checks that the device it
-connected to is the printer, so an address that now belongs to something
-else gets nothing written to it.
+A router can hand the printer a new address at any time. The venue's owner
+enters the printer's MAC in Cheflink and no address, and the agent handles
+the rest by itself. The address on a chit is only where the printer was last
+seen, and a new printer's first chit has none. If the printer is not there,
+the agent asks the network which address has that MAC now, prints there, and
+tells Cheflink the new address. The kitchen loses a few seconds once. The
+agent also checks that the device it connected to is the printer, so an
+address that now belongs to something else gets nothing written to it.
 
-A printer with no MAC in Cheflink is printed to by address alone.
+A printer with no MAC in Cheflink, which only Cheflink support can set up,
+is printed to by address alone.
 
 Limits:
 
@@ -108,8 +110,9 @@ Limits:
   routers, so a PC on a guest network or behind a second router does not
   find the printer.
 - **A Wi-Fi repeater that replaces MACs.** A printer behind one is not found
-  by its MAC and fails the "is this the printer" check. Remove the printer's
-  MAC in Cheflink so it prints by address alone.
+  by its MAC and fails the "is this the printer" check. Cheflink support
+  sets the printer up in the admin with a fixed address and no MAC, so it
+  prints by address alone.
 - **A large network.** On a network of more than 254 addresses the agent
   asks only the 254 around its own.
 
